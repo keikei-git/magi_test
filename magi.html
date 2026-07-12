@@ -333,7 +333,8 @@
     font-weight: bold;
   }
   .node .role {
-    font-size: 1.05rem;
+    /* スケール縮小時にも賢者名が読めるよう、パネル幅に収まる範囲で大きめに設定 */
+    font-size: 1.9rem;
     margin: 4px 0 10px;
     letter-spacing: 0.06em;
     color: #000;
@@ -342,7 +343,9 @@
   .result {
     display: block;
     font-family: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "MS Mincho", "Noto Serif JP", serif;
-    font-size: 3.4rem; /* JSがテキスト長に応じて縮小する（.result-len-* クラス参照） */
+    /* スケール縮小時にも判定文字が読めるよう、パネル幅からはみ出さない範囲で
+       文字数ティアごとに可能な限り大きめに設定（JSがテキスト長に応じて選択） */
+    font-size: 4.2rem;
     font-weight: 900;
     letter-spacing: 0.02em;
     color: #000;
@@ -351,9 +354,9 @@
     overflow-wrap: anywhere;
     word-break: break-word;
   }
-  .result.result-len-mid { font-size: 2.5rem; }
-  .result.result-len-long { font-size: 2.1rem; }
-  .result.result-len-xlong { font-size: 1.8rem; }
+  .result.result-len-mid { font-size: 2.9rem; }
+  .result.result-len-long { font-size: 2.3rem; }
+  .result.result-len-xlong { font-size: 1.95rem; }
   .stage-tag {
     font-size: 0.66rem;
     color: #000;
@@ -379,58 +382,13 @@
   }
   .node-inner.changing { animation: vote-change-reveal 2.6s ease-in-out; }
 
-  /* 狭幅時はスケールをやめてスタック表示に切り替える（JSがmobile-stackを付与） */
-  .triangle-outer.mobile-stack { display: block; overflow: visible; }
-  .triangle-outer.mobile-stack .triangle-stage {
-    position: static;
-    width: 100%;
-    height: auto;
-    transform: none !important;
-  }
-  .triangle-outer.mobile-stack .triangle-lines { display: none; }
-  .triangle-outer.mobile-stack .flank-label { display: none; }
-  .triangle-outer.mobile-stack .node {
-    position: static;
-    width: 100%;
-    height: auto;
-    margin-bottom: 14px;
-    display: block;
-  }
-  .triangle-outer.mobile-stack .node-inner {
-    clip-path: none;
-    min-height: 150px;
-  }
-
-  /* 600px以下は、JSの実行有無・タイミングに関わらずCSSのみで確実にスタック表示へ
-     切り替える（iPhoneのファイルAppクイックルック等、JS実行が不安定な環境向けの保険）。
-     !important でJSがインラインに設定するtransform/heightより優先させる。 */
-  @media (max-width: 600px) {
-    html, body { overflow-x: hidden; }
-    .triangle-outer {
-      display: block !important;
-      overflow: visible !important;
-      height: auto !important;
-      max-width: 100%;
-    }
-    .triangle-stage {
-      position: static !important;
-      width: 100% !important;
-      height: auto !important;
-      transform: none !important;
-    }
-    .triangle-lines { display: none !important; }
-    .flank-label { display: none !important; }
-    .node {
-      position: static !important;
-      width: 100% !important;
-      height: auto !important;
-      margin-bottom: 14px;
-      display: block !important;
-    }
-    .node-inner {
-      clip-path: none !important;
-      min-height: 150px;
-    }
+  /* どんな画面幅でも三角配置は崩さず、.triangle-stage全体をJSがスケールして
+     画面幅に収める（横スクロールは.triangle-outerのoverflow:hiddenで防止）。
+     縮小時は.compactクラスが付与され、code/stage-tagなど付随情報を省略し、
+     賢者名(.role)と判定(.result)の可読性を優先する。 */
+  .node-content.compact .code,
+  .node-content.compact .stage-tag {
+    display: none;
   }
 
   /* ---- 最終議決 ---- */
@@ -885,12 +843,15 @@
 
   // 固定ステージ座標系（860×570）上の各賢者パネルの中心点。CSS側の絶対配置と対応。
   const STAGE_W = 860, STAGE_H = 570;
-  const MOBILE_BREAKPOINT = 600;
   const POINTS = {
     balthasar: [430, 170],
     casper: [260, 455],
     melchior: [600, 455]
   };
+
+  // 縮小率がこの値を下回ったら、code/stage-tagなどの付随情報を省略し、
+  // 賢者名・判定の可読性を優先する（.compactクラスをnode-contentに付与）。
+  const COMPACT_SCALE_THRESHOLD = 0.62;
 
   function layoutTriangle() {
     const outer = el('triangleOuter');
@@ -898,16 +859,14 @@
     if (!outer || !stage) return;
     const outerWidth = outer.clientWidth;
 
-    if (outerWidth < MOBILE_BREAKPOINT) {
-      outer.classList.add('mobile-stack');
-      stage.style.transform = 'none';
-      outer.style.height = 'auto';
-    } else {
-      outer.classList.remove('mobile-stack');
-      const scale = Math.min(1, outerWidth / STAGE_W);
-      stage.style.transform = 'scale(' + scale + ')';
-      outer.style.height = (STAGE_H * scale) + 'px';
-    }
+    // どんな画面幅でも三角配置は維持し、常にステージ全体をスケールして収める。
+    const scale = Math.max(0.001, Math.min(1, outerWidth / STAGE_W));
+    stage.style.transform = 'scale(' + scale + ')';
+    outer.style.height = (STAGE_H * scale) + 'px';
+
+    document.querySelectorAll('.node-content').forEach((elm) => {
+      elm.classList.toggle('compact', scale < COMPACT_SCALE_THRESHOLD);
+    });
   }
 
   let resizeTimer = null;
@@ -921,7 +880,7 @@
   function resetUI() {
     clearErrors();
     round1 = {}; round2 = {};
-    document.querySelectorAll('.triangle-lines .spark').forEach((n) => n.remove());
+    document.querySelectorAll('.triangle-lines .spark-group').forEach((n) => n.remove());
     SAGES.forEach((s) => {
       const inner = el('node-inner-' + s);
       inner.classList.remove('waiting', 'changing', 'state-approve', 'state-reject');
@@ -961,76 +920,148 @@
     el('stage-' + sage).textContent = '第二審 審議中...';
   }
 
+  // 線上を彗星のように尾を引きながら移動し、到達点でインパクトリングが
+  // 広がる演出。単一の丸が動くだけの素朴な見た目から、頭部の粒＋後方に
+  // 追従する減衰した粒の列（コメットテイル）＋着弾時の波紋、という
+  // より演出的な構成に変更している。
   function flowFromTo(sourceSage, targetSage, colorHex) {
     const svg = document.querySelector('.triangle-lines');
     if (!svg) return;
     const sourcePt = { x: POINTS[sourceSage][0], y: POINTS[sourceSage][1] };
     const targetPt = { x: POINTS[targetSage][0], y: POINTS[targetSage][1] };
+    const NS = 'http://www.w3.org/2000/svg';
+    const DUR_MS = 1500;
+    const pathD = 'M' + sourcePt.x + ',' + sourcePt.y + ' L' + targetPt.x + ',' + targetPt.y;
+
+    const group = document.createElementNS(NS, 'g');
+    group.setAttribute('class', 'spark-group');
+    group.style.filter = 'drop-shadow(0 0 5px ' + colorHex + ') drop-shadow(0 0 13px ' + colorHex + ')';
+    svg.appendChild(group);
+
     try {
-      const NS = 'http://www.w3.org/2000/svg';
-      const spark = document.createElementNS(NS, 'circle');
-      spark.setAttribute('class', 'spark');
-      spark.setAttribute('r', '9');
-      spark.setAttribute('fill', colorHex);
-      spark.setAttribute('opacity', '0');
-      spark.style.filter = 'drop-shadow(0 0 12px ' + colorHex + ')';
-      svg.appendChild(spark);
+      // 頭部の粒＋後方に追従する、段階的に小さく・淡くなる尾の粒
+      const trail = [
+        { r: 7,   peak: 1,    delay: 0 },
+        { r: 5.4, peak: 0.72, delay: 85 },
+        { r: 3.9, peak: 0.5,  delay: 170 },
+        { r: 2.6, peak: 0.3,  delay: 255 }
+      ];
+      trail.forEach((t) => {
+        const dot = document.createElementNS(NS, 'circle');
+        dot.setAttribute('r', String(t.r));
+        dot.setAttribute('fill', colorHex);
+        dot.setAttribute('opacity', '0');
+        group.appendChild(dot);
 
-      const motion = document.createElementNS(NS, 'animateMotion');
-      motion.setAttribute('dur', '1.8s');
-      motion.setAttribute('fill', 'freeze');
-      motion.setAttribute('begin', 'indefinite');
-      motion.setAttribute('path', 'M' + sourcePt.x + ',' + sourcePt.y + ' L' + targetPt.x + ',' + targetPt.y);
-      spark.appendChild(motion);
+        const motion = document.createElementNS(NS, 'animateMotion');
+        motion.setAttribute('dur', (DUR_MS / 1000) + 's');
+        motion.setAttribute('fill', 'freeze');
+        motion.setAttribute('begin', 'indefinite');
+        motion.setAttribute('path', pathD);
+        dot.appendChild(motion);
 
-      const fade = document.createElementNS(NS, 'animate');
-      fade.setAttribute('attributeName', 'opacity');
-      fade.setAttribute('values', '0;1;1;0');
-      fade.setAttribute('keyTimes', '0;0.15;0.8;1');
-      fade.setAttribute('dur', '1.8s');
-      fade.setAttribute('fill', 'freeze');
-      fade.setAttribute('begin', 'indefinite');
-      spark.appendChild(fade);
+        const fade = document.createElementNS(NS, 'animate');
+        fade.setAttribute('attributeName', 'opacity');
+        fade.setAttribute('values', '0;' + t.peak + ';' + t.peak + ';0');
+        fade.setAttribute('keyTimes', '0;0.12;0.75;1');
+        fade.setAttribute('dur', (DUR_MS / 1000) + 's');
+        fade.setAttribute('fill', 'freeze');
+        fade.setAttribute('begin', 'indefinite');
+        dot.appendChild(fade);
 
-      motion.beginElement();
-      fade.beginElement();
+        setTimeout(() => {
+          try { motion.beginElement(); fade.beginElement(); } catch (e2) { /* noop */ }
+        }, t.delay);
+      });
 
-      setTimeout(() => { if (spark.parentNode) spark.parentNode.removeChild(spark); }, 1900);
+      // 到達時に広がって消えるインパクトリング
+      const ring = document.createElementNS(NS, 'circle');
+      ring.setAttribute('cx', String(targetPt.x));
+      ring.setAttribute('cy', String(targetPt.y));
+      ring.setAttribute('r', '4');
+      ring.setAttribute('fill', 'none');
+      ring.setAttribute('stroke', colorHex);
+      ring.setAttribute('stroke-width', '2.5');
+      ring.setAttribute('opacity', '0');
+      group.appendChild(ring);
+
+      const ringGrow = document.createElementNS(NS, 'animate');
+      ringGrow.setAttribute('attributeName', 'r');
+      ringGrow.setAttribute('values', '4;24');
+      ringGrow.setAttribute('dur', '0.55s');
+      ringGrow.setAttribute('fill', 'freeze');
+      ringGrow.setAttribute('begin', 'indefinite');
+      ring.appendChild(ringGrow);
+
+      const ringFade = document.createElementNS(NS, 'animate');
+      ringFade.setAttribute('attributeName', 'opacity');
+      ringFade.setAttribute('values', '0;0.9;0');
+      ringFade.setAttribute('keyTimes', '0;0.15;1');
+      ringFade.setAttribute('dur', '0.55s');
+      ringFade.setAttribute('fill', 'freeze');
+      ringFade.setAttribute('begin', 'indefinite');
+      ring.appendChild(ringFade);
+
+      setTimeout(() => {
+        try { ringGrow.beginElement(); ringFade.beginElement(); } catch (e3) { /* noop */ }
+      }, DUR_MS);
+
+      setTimeout(() => { if (group.parentNode) group.parentNode.removeChild(group); }, DUR_MS + 650);
     } catch (e) {
+      if (group.parentNode) group.parentNode.removeChild(group);
       /* SMIL未対応環境ではフロー演出を静かにスキップする */
     }
   }
 
   // 浸食演出：影響元の賢者と繋がる接続線が、このパネルのどのあたりに
   // 触れているかを正規化座標(0..1, 0..1)で表す。侵食はこの「接続点」を
-  // 中心に放射状に広がる。影響元が特定できない（複数、または不明）場合は
-  // パネル中央から広がる。
+  // 中心に放射状に広がる。影響元を1者に特定できない場合は、関係する
+  // 全ての接続点から同時に迫る（詳細はerosionEntryPoints参照）。
   const EROSION_ENTRY_POINTS = {
     balthasar: { casper: [0.18, 0.88], melchior: [0.82, 0.88] },
     casper:    { balthasar: [0.82, 0.12], melchior: [0.96, 0.5] },
     melchior:  { balthasar: [0.18, 0.12], casper: [0.04, 0.5] }
   };
-  function erosionEntryPoint(sourceSage, targetSage) {
+  // sourceSages: 影響元の賢者キーの配列（1つに絞れない場合は複数、
+  // まったく不明な場合は空配列）。1点に平均して潰すと対称な配置（特にBALTHASAR）
+  // では中央寄りに戻ってしまうため、複数点をそのまま返し、各セルは
+  // 「最も近い接続点」までの距離で判定する（＝両方の賢者側から同時に迫る）。
+  function erosionEntryPoints(sourceSages, targetSage) {
     const forTarget = EROSION_ENTRY_POINTS[targetSage];
-    if (sourceSage && forTarget && forTarget[sourceSage]) return forTarget[sourceSage];
-    return [0.5, 0.5];
+    if (!forTarget) return [[0.5, 0.5]];
+    if (sourceSages && sourceSages.length) {
+      const pts = sourceSages.map((s) => forTarget[s]).filter(Boolean);
+      if (pts.length) return pts;
+    }
+    const keys = Object.keys(forTarget);
+    return keys.length ? keys.map((k) => forTarget[k]) : [[0.5, 0.5]];
   }
 
-  const EROSION_COLS = 9, EROSION_ROWS = 9;
+  const EROSION_COLS = 18, EROSION_ROWS = 18; // ブロック1つあたりの面積を従来の約半分に
   const EROSION_SPREAD_MS = 1300;      // 陣地が広がりきるまでのおおよその時間
-  const EROSION_JITTER = 0.7;          // 前線の乱数によるばらつき度合い（0=接続点からの等間隔の同心円、1=ほぼ完全ランダム）
-  const EROSION_OUTLIER_CHANCE = 0.12; // 前線より先に単独で現れる「飛び地」の出現率
+  const EROSION_JITTER = 0.38;         // 前線の乱数によるばらつき度合い（0=接続点からの等間隔の同心円、1=ほぼ完全ランダム）。
+                                        // 高すぎると距離の影響が薄まり、中央から広がったように見えてしまうため抑えめにする。
+  const EROSION_OUTLIER_CHANCE = 0.05; // 前線より先に単独で現れる「飛び地」の出現率
 
-  // 各セルの、接続点からの距離（0=接続点、1=最も遠いセル）を計算する。
-  function erosionCellDistances(entry) {
+  // モードごとの征服率：full=完全鞍替え、changed-residual=意見は変わったが
+  // 元の考えを一部(10%)捨てきれない、partial=意見は変えないが一理あると認めた分だけ(10%)。
+  const EROSION_FRACTION = { full: 1, 'changed-residual': 0.9, partial: 0.1 };
+
+  // 各セルの、最も近い接続点までの距離（0=接続点、1=最も遠いセル）を計算する。
+  // entries は接続点の配列（複数ある場合は最も近いものまでの距離を使う）。
+  function erosionCellDistances(entries) {
     const cells = [];
     let maxDist = 0;
     for (let row = 0; row < EROSION_ROWS; row++) {
       for (let col = 0; col < EROSION_COLS; col++) {
         const nx = (col + 0.5) / EROSION_COLS;
         const ny = (row + 0.5) / EROSION_ROWS;
-        const dx = nx - entry[0], dy = ny - entry[1];
-        const d = Math.sqrt(dx * dx + dy * dy);
+        let d = Infinity;
+        entries.forEach((entry) => {
+          const dx = nx - entry[0], dy = ny - entry[1];
+          const dd = Math.sqrt(dx * dx + dy * dy);
+          if (dd < d) d = dd;
+        });
         if (d > maxDist) maxDist = d;
         cells.push({ row: row, col: col, dist: d });
       }
@@ -1039,35 +1070,43 @@
     return cells;
   }
 
-  function triggerErosion(targetSage, sourceSage, mode, colorHex) {
+  // targetSage: 侵食されるパネル。sourceSages: 影響元の配列（判明していれば
+  // 1件、絞れなければ複数、まったく不明なら空配列/null）。
+  // mode: 'full' | 'changed-residual' | 'partial'。colorHex: 侵食していく新しい色。
+  // residualColor: changed-residual時のみ、遠い側に残る「元の色」。
+  function triggerErosion(targetSage, sourceSages, mode, colorHex, residualColor) {
     const overlay = el('erosion-' + targetSage);
     if (!overlay) return;
-    const entry = erosionEntryPoint(sourceSage, targetSage);
+    const entries = erosionEntryPoints(sourceSages, targetSage);
 
     overlay.innerHTML = '';
     overlay.style.gridTemplateColumns = 'repeat(' + EROSION_COLS + ', 1fr)';
     overlay.style.gridTemplateRows = 'repeat(' + EROSION_ROWS + ', 1fr)';
 
-    const cells = erosionCellDistances(entry);
+    const cells = erosionCellDistances(entries);
+    const sortedByNear = cells.slice().sort((a, b) => a.dist - b.dist);
 
-    // partialモードは、接続点に近いセルのみを対象に「一部だけ陣地化」し、
-    // そのまま定着させる（最終結果画面でも一部侵食された状態を保つ）。
-    let targetCells = cells;
-    if (mode === 'partial') {
-      targetCells = cells.slice().sort((a, b) => a.dist - b.dist).slice(0, Math.round(cells.length * 0.45));
-    }
-    const targetSet = new Set(targetCells.map((c) => c.row + '-' + c.col));
+    // 接続点に近い側から、征服率に応じた分だけを新しい色で陣地化する。
+    const fraction = EROSION_FRACTION[mode] != null ? EROSION_FRACTION[mode] : 1;
+    const conquered = sortedByNear.slice(0, Math.round(cells.length * fraction));
+    const conqueredSet = new Set(conquered.map((c) => c.row + '-' + c.col));
 
     cells.forEach((c) => {
       const div = document.createElement('div');
       div.className = 'erosion-cell';
-      if (targetSet.has(c.row + '-' + c.col)) {
+      const key = c.row + '-' + c.col;
+      if (conqueredSet.has(key)) {
         let delay = c.dist * EROSION_SPREAD_MS * (1 - EROSION_JITTER) + Math.random() * EROSION_SPREAD_MS * EROSION_JITTER;
         if (Math.random() < EROSION_OUTLIER_CHANCE) {
           delay = Math.random() * EROSION_SPREAD_MS * 0.2; // 前線より先に現れる飛び地
         }
         div.style.setProperty('--cell-color', colorHex);
         div.style.animationDelay = Math.round(delay) + 'ms';
+        div.classList.add('cell-anim');
+      } else if (mode === 'changed-residual' && residualColor) {
+        // 侵食しきれず接続点から最も遠い側に残る、元の意見の色（約10%）。
+        div.style.setProperty('--cell-color', residualColor);
+        div.style.animationDelay = (EROSION_SPREAD_MS + 150) + 'ms';
         div.classList.add('cell-anim');
       }
       overlay.appendChild(div);
@@ -1090,10 +1129,11 @@
 
     // 第二審のみ：他の賢者との関係タグ【対melchior】主張 等を抽出し、本文からは取り除く。
     const relations = {};
-    const relRe = /【対(melchior|balthasar|casper)】\s*(主張|影響:変更|影響:一理|変化なし)[ \t]*\n?/g;
+    const relRe = /【対(melchior|balthasar|casper)】\s*(主張|影響:変更:完全|影響:変更:残存|影響:一理|変化なし)[ \t]*\n?/g;
     rest = rest.replace(relRe, (full, sageKey, val) => {
       relations[sageKey] = val === '主張' ? 'assert'
-                         : val === '影響:変更' ? 'influenced-full'
+                         : val === '影響:変更:完全' ? 'influenced-full'
+                         : val === '影響:変更:残存' ? 'influenced-full-residual'
                          : val === '影響:一理' ? 'influenced-partial'
                          : 'neutral';
       return '';
@@ -1152,14 +1192,18 @@
 
     if (changed) {
       // 意見が変わった：影響元（判明していれば特定の1者、不明なら両者）から
-      // 線を伝って色が流れ込み、パネルもその方向から荒いピクセルで塗り替わる
-      const influencers = others.filter((s) => relations[s] === 'influenced-full');
-      const sources = influencers.length > 0 ? influencers : others;
+      // 線を伝って色が流れ込み、パネルもその方向から荒いピクセルで塗り替わる。
+      // 「残存」が申告されていれば、影響元と反対側に元の色を約10%残す。
+      const fullInfluencers = others.filter((s) => relations[s] === 'influenced-full');
+      const residualInfluencers = others.filter((s) => relations[s] === 'influenced-full-residual');
+      const allInfluencers = fullInfluencers.concat(residualInfluencers);
+      const sources = allInfluencers.length > 0 ? allInfluencers : others;
       sources.forEach((sourceSage) => {
         flowFromTo(sourceSage, sage, currentColorFor(sourceSage));
       });
-      const erosionSource = sources.length === 1 ? sources[0] : null;
-      triggerErosion(sage, erosionSource, 'full', colorHexFor(parsed.dir));
+      const isResidual = residualInfluencers.length > 0;
+      const oldColor = round1[sage] ? colorHexFor(round1[sage].dir) : null;
+      triggerErosion(sage, sources, isResidual ? 'changed-residual' : 'full', colorHexFor(parsed.dir), oldColor);
       setTimeout(() => {
         setResultText(sage, parsed.label);
         inner.classList.remove('state-idle', 'state-approve', 'state-reject');
@@ -1171,10 +1215,11 @@
       }, 1600);
     } else {
       // 意見は変わらないが一理あると感じた相手がいれば、その方向から
-      // パネルの色が一部だけ荒いピクセルで侵食され、やがて元に戻る
+      // パネルの色がごく一部（約10%）だけ荒いピクセルで侵食され、
+      // 最終結果画面までそのまま定着する
       others.forEach((otherSage) => {
         if (relations[otherSage] === 'influenced-partial') {
-          triggerErosion(sage, otherSage, 'partial', currentColorFor(otherSage));
+          triggerErosion(sage, [otherSage], 'partial', currentColorFor(otherSage));
         }
       });
       setResultText(sage, parsed.label);
@@ -1284,9 +1329,10 @@
       'さらに、判定タグの直後・【結論】より前に、他の2賢者それぞれとのやり取りについて、必ず次の形式で1行ずつ追加してください（これ以外の形式・文言は付け加えないこと）。',
       '【対' + others[0] + '】<関係>',
       '【対' + others[1] + '】<関係>',
-      '<関係>には、相手ごとに最も当てはまるものを次の4つから1つだけ選んで記載する。',
+      '<関係>には、相手ごとに最も当てはまるものを次の5つから1つだけ選んで記載する。',
       '主張 … 相手に対して特に強く自分の意見を主張したい・説得を試みたい場合',
-      '影響:変更 … 相手の意見に説得され、自分の判定（方向性）が変わった場合',
+      '影響:変更:完全 … 相手の意見に説得され、元の自分の考えを完全に手放して判定（方向性）が変わった場合',
+      '影響:変更:残存 … 相手の意見に説得されて判定（方向性）は変わったが、元の自分の考えを完全には捨てきれていない場合',
       '影響:一理 … 相手の意見に一理あると感じたが、判定は変えなかった場合',
       '変化なし … 上記のいずれにも該当しない場合',
       verdictInstruction()

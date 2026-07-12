@@ -384,9 +384,9 @@
 
   /* どんな画面幅でも三角配置は崩さず、.triangle-stage全体をJSがスケールして
      画面幅に収める（横スクロールは.triangle-outerのoverflow:hiddenで防止）。
-     縮小時は.compactクラスが付与され、code/stage-tagなど付随情報を省略し、
-     賢者名(.role)と判定(.result)の可読性を優先する。 */
-  .node-content.compact .code,
+     縮小時は.compactクラスが付与され、stage-tagなど付随情報を省略し、
+     賢者名(.role)と判定(.result)の可読性を優先する。code（MELCHIOR-1等）は
+     縮小してもよいので表示したままにする。 */
   .node-content.compact .stage-tag {
     display: none;
   }
@@ -849,7 +849,7 @@
     melchior: [600, 455]
   };
 
-  // 縮小率がこの値を下回ったら、code/stage-tagなどの付随情報を省略し、
+  // 縮小率がこの値を下回ったら、stage-tagなどの付随情報を省略し、
   // 賢者名・判定の可読性を優先する（.compactクラスをnode-contentに付与）。
   const COMPACT_SCALE_THRESHOLD = 0.62;
 
